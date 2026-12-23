@@ -1,0 +1,8 @@
+dist/
+__pycache__/
+*.pyc
+*.pyo
+*.tmp
+.local-blocklist.txt
+.DS_Store
+Thumbs.db

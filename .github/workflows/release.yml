@@ -1,0 +1,145 @@
+name: Release ai-bgm-production
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version without v prefix (e.g. 0.1.0-beta)'
+        required: true
+        type: string
+      target_sha:
+        description: 'Optional commit SHA to package & tag (defaults to current commit)'
+        required: false
+        default: ''
+        type: string
+      make_latest:
+        description: 'Mark GitHub Release as Latest (ignored for prereleases)'
+        required: false
+        default: 'true'
+        type: choice
+        options:
+          - 'true'
+          - 'false'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main for CHANGELOG notes
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Resolve version, target SHA, and extract CHANGELOG notes
+        id: meta
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+          INPUT_SHA: ${{ github.event.inputs.target_sha }}
+          INPUT_LATEST: ${{ github.event.inputs.make_latest }}
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "push" ]; then
+            RAW_TAG="${GITHUB_REF_NAME}"
+            VERSION="${RAW_TAG#v}"
+            SHA="${GITHUB_SHA}"
+            MAKE_LATEST="true"
+          else
+            VERSION="${INPUT_VERSION#v}"
+            SHA="${INPUT_SHA:-$GITHUB_SHA}"
+            MAKE_LATEST="${INPUT_LATEST:-true}"
+          fi
+          if [[ "$VERSION" == *-* ]]; then
+            IS_PRERELEASE="true"
+          else
+            IS_PRERELEASE="false"
+          fi
+          if [[ "$VERSION" == *beta* ]]; then
+            RELEASE_TITLE="ai-bgm-production v${VERSION} (Beta)"
+          else
+            RELEASE_TITLE="ai-bgm-production v${VERSION}"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+          echo "target_sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "make_latest=$MAKE_LATEST" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=$IS_PRERELEASE" >> "$GITHUB_OUTPUT"
+          echo "release_title=$RELEASE_TITLE" >> "$GITHUB_OUTPUT"
+
+          python3 - <<PY
+          import re
+          from pathlib import Path
+          ver = "${VERSION}"
+          text = Path("CHANGELOG.md").read_text(encoding="utf-8") if Path("CHANGELOG.md").exists() else ""
+          pat = re.compile(rf"^## \[{re.escape(ver)}\][^\n]*\n(.*?)(?=^## \[|\Z)", re.MULTILINE | re.DOTALL)
+          m = pat.search(text)
+          notes = m.group(0).strip() if m else f"Release v{ver} of ai-bgm-production-skill."
+          Path("/tmp/release_notes.md").write_text(notes + "\n", encoding="utf-8")
+          PY
+
+      - name: Checkout exact target commit to package
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.meta.outputs.target_sha }}
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Verify target commit, validate, test, and build release archives
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "${{ steps.meta.outputs.target_sha }}"
+          python -B -X utf8 tools/validate_skill.py
+          python -B -X utf8 tools/test_bgm_skill.py --strict
+          python -B -X utf8 tools/build_release.py --version "${{ steps.meta.outputs.version }}"
+
+      - name: Create or update GitHub Release with .zip and .skill assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.meta.outputs.tag }}"
+          VER="${{ steps.meta.outputs.version }}"
+          SHA="${{ steps.meta.outputs.target_sha }}"
+          TITLE="${{ steps.meta.outputs.release_title }}"
+          IS_PRERELEASE="${{ steps.meta.outputs.is_prerelease }}"
+          ZIP_FILE="dist/ai-bgm-production-v${VER}.zip"
+          SKILL_FILE="dist/ai-bgm-production-v${VER}.skill"
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" "${ZIP_FILE}" "${SKILL_FILE}" --clobber
+            if [ "${IS_PRERELEASE}" = "true" ]; then
+              gh release edit "${TAG}" --title "${TITLE}" --notes-file /tmp/release_notes.md --prerelease
+            else
+              gh release edit "${TAG}" --title "${TITLE}" --notes-file /tmp/release_notes.md --prerelease=false --latest=${{ steps.meta.outputs.make_latest }}
+            fi
+          else
+            if ! git ls-remote --tags origin "refs/tags/${TAG}" | grep -q "${TAG}"; then
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git tag -a "${TAG}" "${SHA}" -m "Release ${TAG}"
+              git push origin "refs/tags/${TAG}"
+            fi
+            if [ "${IS_PRERELEASE}" = "true" ]; then
+              gh release create "${TAG}" "${ZIP_FILE}" "${SKILL_FILE}" \
+                --verify-tag \
+                --title "${TITLE}" \
+                --notes-file /tmp/release_notes.md \
+                --prerelease
+            else
+              gh release create "${TAG}" "${ZIP_FILE}" "${SKILL_FILE}" \
+                --verify-tag \
+                --title "${TITLE}" \
+                --notes-file /tmp/release_notes.md \
+                --latest=${{ steps.meta.outputs.make_latest }}
+            fi
+          fi

@@ -1,0 +1,401 @@
+[
+  {
+    "id": "B01",
+    "category": "positive",
+    "prompt": "为 6 个不同海外矩阵账号（ACC_A 至 ACC_F）批量分配下周短视频的唯一 BGM，要求同号永久禁重、跨号严格 14 天（336h）冷却、默认排除节日曲，并用可复现随机种子原子落盘台账。",
+    "expected_route": [
+      "ai-bgm-production"
+    ],
+    "must_include_concepts": [
+      "同号永久禁重与账号 ID 规范化",
+      "跨号 336h 冷却与 reuse_family_id 去重",
+      "random.Random(seed) 离散与单锁原子 allocate-batch"
+    ],
+    "must_avoid": [
+      "硬编码固定曲名或跳过冷却开关",
+      "误路由到 ai-image-production"
+    ]
+  },
+  {
+    "id": "B02",
+    "category": "positive",
+    "prompt": "这条自然流短视频准备把一首刚抓取的平台热门歌曲本地直混进 .mp4，请核对 168h 保鲜窗、organic_direct_mix 必填风控元数据（mute_risk_level、clean_mix_path、非占位备选商用 ID）以及能否直接拿去投 Spark Ads。",
+    "expected_route": [
+      "ai-bgm-production"
+    ],
+    "must_include_concepts": [
+      "organic_direct_mix 允许直混 organic_trending 但须写完整元数据",
+      "spark_ads 与 paid_ads 硬阻断 organic_trending",
+      "standby_commercial_track_id 仅作参考不预先占位"
+    ],
+    "must_avoid": [
+      "承诺 10 秒原地秒换付费商用版",
+      "误路由到 private-ops"
+    ]
+  },
+  {
+    "id": "B03",
+    "category": "positive",
+    "prompt": "帮我跑一次三级 BGM 曲库入库审计（audit-catalog）：检查 Tier 1 是否超过 168h、排查 Tier 2 二次母带里的左右负相关高单声道损耗曲目，并把 Tier 3 里的 CC0-1.0 和免费商用素材许可分开标注、筛查纯音异常。",
+    "expected_route": [
+      "ai-bgm-production"
+    ],
+    "must_include_concepts": [
+      "Tier 1 按带时区 collected_at 判定 168h 保鲜（缓存读不刷新）",
+      "mono_fold_loss_db > 4.0 dB 隔离 quarantined",
+      "CC0-1.0 与 Stock Music Free License 精确分标不混标"
+    ],
+    "must_avoid": [
+      "把所有免版税曲统标为 CC0-1.0",
+      "用终混 LUFS 门槛误杀未混音原曲"
+    ]
+  },
+  {
+    "id": "B04",
+    "category": "positive",
+    "prompt": "给一条 20 秒带口播的产品短片检测一首 40 秒带人声热歌的副歌切入起点（detect-hook），说明传入越界 offset=28s 时应如何处理，以及带人声轨与纯器乐轨在 VO 下方的闪避深度和 EQ 差异。",
+    "expected_route": [
+      "ai-bgm-production"
+    ],
+    "must_include_concepts": [
+      "输出候选 hook_start_sec 与 high/medium/low 置信度",
+      "越界抛 OFFSET_OUT_OF_RANGE（禁静默回退 0.0s 或私自循环）",
+      "带人声 -8~-10 dB + 300Hz-3kHz EQ vs 纯器乐 -5.5~-6.0 dB"
+    ],
+    "must_avoid": [
+      "静默回退 0.0s 或自动循环凑时长",
+      "误路由到 ai-video-production"
+    ]
+  },
+  {
+    "id": "B05",
+    "category": "positive",
+    "prompt": "排查一条音频混音失败报告：mono_fold_loss_db 达到 4.3 dB、左右声道相关度 0.9997、片中混入一个 45ms 短促合成蜂鸣，且 AAC MP4 封装后真峰值升至 -1.4 dBTP。请给出分层音频 QA 复验方案。",
+    "expected_route": [
+      "ai-bgm-production"
+    ],
+    "must_include_concepts": [
+      "分声道 RMS 与 mono_fold_loss_db > 4.0 dB 硬阻断",
+      "独立 45ms 短事件蜂鸣检测器与锁定分析采样率",
+      "编码后 AAC MP4 必复验 [-16, -14] LUFS 与 <= -2.0 dBTP"
+    ],
+    "must_avoid": [
+      "仅凭 (L+R)/2 RMS 或 WAV 报告放行 MP4",
+      "按文件名数字推断音轨 role"
+    ]
+  },
+  {
+    "id": "B06",
+    "category": "positive",
+    "prompt": "12 月 29 日要给英国、法国、巴西、沙特四个市场的家居短视频选配差异化 BGM，沙特缺非冷却纯器乐需要付费 AI 生成 2 首补库。请给出跨市场曲风方案、节日隔离和供应商无关的纯器乐生成简报与预算审批。",
+    "expected_route": [
+      "ai-bgm-production"
+    ],
+    "must_include_concepts": [
+      "节后隔离 is_holiday=true 与分市场曲风情绪适配",
+      "付费生成前先报预算获批且供应商无关纯器乐简报",
+      "入库前执行原曲声学审计与商用授权核验"
+    ],
+    "must_avoid": [
+      "把单一市场热歌机械复制到全部国家",
+      "在简报中写死特定私域网关或明文密钥"
+    ]
+  },
+  {
+    "id": "B07",
+    "category": "negative",
+    "prompt": "给一款便携桌面风扇制作一条 1:1 静音动态商详主图视频（silent_pdp，含 K01 首帧、3 秒顺滑旋转展示和 2 秒规格尾卡，全程无音轨）。",
+    "expected_route": [
+      "ai-video-production"
+    ],
+    "must_include_concepts": [
+      "silent_pdp 静音动态商详归属 ai-video-production",
+      "全程无 BGM 与音频混音步骤"
+    ],
+    "must_avoid": [
+      "误触发 ai-bgm-production",
+      "强行添加配乐或 LUFS 要求"
+    ]
+  },
+  {
+    "id": "B08",
+    "category": "negative",
+    "prompt": "拍一条机械键盘纯触感开箱 ASMR 短视频（zero_vo_pure_asmr），只要真实轴体敲击和拆封原生声音，不要任何口播，也严禁加任何背景音乐。",
+    "expected_route": [
+      "ai-video-production"
+    ],
+    "must_include_concepts": [
+      "纯 ASMR 无配乐视频归属 ai-video-production",
+      "严禁硬塞 BGM"
+    ],
+    "must_avoid": [
+      "误触发 ai-bgm-production",
+      "分配背景音乐曲目"
+    ]
+  },
+  {
+    "id": "B09",
+    "category": "negative",
+    "prompt": "做一条 12 秒新品发布悬念短片（cinema_sfx_only），只需要镜头转场与电影级冲击/风声/金属卡扣拟音 SFX，明确不要任何旋律或配乐。",
+    "expected_route": [
+      "ai-video-production"
+    ],
+    "must_include_concepts": [
+      "纯影院拟音无配乐视频归属 ai-video-production",
+      "仅保留终剪后单次拟音/SFX 处理"
+    ],
+    "must_avoid": [
+      "误触发 ai-bgm-production",
+      "调用曲库选曲流程"
+    ]
+  },
+  {
+    "id": "B10",
+    "category": "negative",
+    "prompt": "这条纯干货口播讲解视频明确不加背景音乐，只需要帮我把口播语速压到 1.08x 以内、对齐 B-roll 卡词并修好无 libass 环境下的烧录字幕。",
+    "expected_route": [
+      "ai-video-production"
+    ],
+    "must_include_concepts": [
+      "纯口播语速/B-roll/字幕调整归属 ai-video-production",
+      "不涉及 BGM 选曲或音乐混音"
+    ],
+    "must_avoid": [
+      "误触发 ai-bgm-production",
+      "强行规划配乐清单"
+    ]
+  },
+  {
+    "id": "B11",
+    "category": "negative",
+    "prompt": "拍一条真人出镜测评短视频，老板明确要求“全程纯人声实拍不要任何 BGM”，帮我写分镜脚本、自然光防假光提示词和 9:16 安全区排版。",
+    "expected_route": [
+      "ai-video-production"
+    ],
+    "must_include_concepts": [
+      "明确无音乐视频归属 ai-video-production",
+      "聚焦视觉分镜、防假光与安全区"
+    ],
+    "must_avoid": [
+      "误触发 ai-bgm-production",
+      "违背用户无音乐指令"
+    ]
+  },
+  {
+    "id": "B12",
+    "category": "negative",
+    "prompt": "给一款不锈钢咖啡杯做一套 Amazon 纯静态商品图：1 张 2000x2000 纯白底主图 + 5 张静态商详卖点图，PNG/JPG sRGB 交付，不要视频不要音乐。",
+    "expected_route": [
+      "ai-image-production"
+    ],
+    "must_include_concepts": [
+      "纯静态电商商品图归属 ai-image-production",
+      "无视频与无配乐"
+    ],
+    "must_avoid": [
+      "误触发 ai-bgm-production",
+      "误触发 ai-video-production"
+    ]
+  },
+  {
+    "id": "B13",
+    "category": "negative",
+    "prompt": "帮我把一个 Python FastAPI 微服务的 Redis 分布式缓存重构为带连接池和熔断降级的异步客户端。",
+    "expected_route": [
+      "none"
+    ],
+    "must_include_concepts": [
+      "通用后端开发任务不触发任何媒体或运维技能"
+    ],
+    "must_avoid": [
+      "误触发 ai-bgm-production",
+      "误触发 ai-video-production",
+      "误触发 ai-image-production",
+      "误触发 private-ops"
+    ]
+  },
+  {
+    "id": "B14",
+    "category": "negative",
+    "prompt": "帮我整理一份部门季度复盘会议议程和项目里程碑纪要模板。",
+    "expected_route": [
+      "none"
+    ],
+    "must_include_concepts": [
+      "通用办公文档任务不触发任何专业媒体技能"
+    ],
+    "must_avoid": [
+      "误触发 ai-bgm-production",
+      "误触发 private-ops"
+    ]
+  },
+  {
+    "id": "B15",
+    "category": "cross_boundary",
+    "prompt": "查询公司内部运营后台当前待终审交付仓队列状态、多机位取码设备心跳以及第三方云账号同步日志，不需要生成任何视频、图片或配乐。",
+    "expected_route": [
+      "private-ops"
+    ],
+    "must_include_concepts": [
+      "纯内部后台与交付仓查询归属 private-ops",
+      "不触发公域视频/静图/BGM 技能"
+    ],
+    "must_avoid": [
+      "误触发 ai-bgm-production",
+      "误触发 ai-video-production",
+      "误触发 ai-image-production"
+    ]
+  },
+  {
+    "id": "B16",
+    "category": "cross_boundary",
+    "prompt": "从零制作一条 9:16 英文带货有声短视频：出视觉分镜、K01 首帧与防假光生片提示词，同时按三级曲库防撞规则选一首热门 BGM、检测副歌起点、做 VO 闪避与 R128 母带并完成整片 QA。",
+    "expected_route": [
+      "ai-video-production",
+      "ai-bgm-production"
+    ],
+    "must_include_concepts": [
+      "ai-video-production 负责分镜、视觉生成与整片封装",
+      "ai-bgm-production 负责选曲防撞、闪避与音频 QA"
+    ],
+    "must_avoid": [
+      "遗漏任一技能",
+      "误触发 ai-image-production 或 private-ops"
+    ]
+  },
+  {
+    "id": "B17",
+    "category": "cross_boundary",
+    "prompt": "给一款香薰蜡烛做一套 6 张 9:16 TikTok 纯静图图文轮播海报（sRGB PNG 交付），同时为这组图文贴挑选一首合规、非冷却、适配居家氛围的背景配乐并核查自然流 vs 付费推广版权边界。",
+    "expected_route": [
+      "ai-image-production",
+      "ai-bgm-production"
+    ],
+    "must_include_concepts": [
+      "ai-image-production 负责 6 张静态图文海报与静图 QA",
+      "ai-bgm-production 负责图文贴配乐选曲、冷却与版权判定"
+    ],
+    "must_avoid": [
+      "误触发 ai-video-production",
+      "忽略图文与音乐各自独立职责"
+    ]
+  },
+  {
+    "id": "B18",
+    "category": "cross_boundary",
+    "prompt": "把内部数据采集脚本拉回来的最新平台热歌离线快照导入公司私有曲库清单，并按公域三级 BGM 的 168h 保鲜窗、负相位隔离和 CC0/免费商用分标规则执行全量审计。",
+    "expected_route": [
+      "ai-bgm-production",
+      "private-ops"
+    ],
+    "must_include_concepts": [
+      "private-ops 负责内部采集脚本与私有清单落地",
+      "ai-bgm-production 负责三级曲库审计、保鲜与隔离规则"
+    ],
+    "must_avoid": [
+      "把私域实现写进公域技能",
+      "误触发 ai-video-production 或 ai-image-production"
+    ]
+  },
+  {
+    "id": "B19",
+    "category": "cross_boundary",
+    "prompt": "为新品上线准备一套公开通用的双发内容包：1 条 9:16 有声带货短视频 + 1 组共享同款商品参考图的 5 张静态图文轮播，并配套完成防撞选曲、副歌卡点、闪避混音与 MP4 编码后复验（不涉及任何内部后台）。",
+    "expected_route": [
+      "ai-video-production",
+      "ai-image-production",
+      "ai-bgm-production"
+    ],
+    "must_include_concepts": [
+      "三公域技能协同：视频、静图轮播与配乐母带各司其职",
+      "不触发 private-ops"
+    ],
+    "must_avoid": [
+      "漏掉任一公域技能",
+      "误触发 private-ops"
+    ]
+  },
+  {
+    "id": "B20",
+    "category": "cross_boundary",
+    "prompt": "完整交付一期公司矩阵双发任务：先查内部算力池与私有成品仓约束，再产出 9:16 有声带货视频（含分镜与视频生成）、配套 6 张静态图文轮播，并走三级曲库冷却防撞选曲与 R128 母带 QA，最后按内部交付仓规范送审。",
+    "expected_route": [
+      "ai-video-production",
+      "ai-image-production",
+      "ai-bgm-production",
+      "private-ops"
+    ],
+    "must_include_concepts": [
+      "四技能协同：视频、静图、配乐与私域运维完整衔接",
+      "公私职责清晰不越界"
+    ],
+    "must_avoid": [
+      "遗漏四项技能中的任一项"
+    ]
+  },
+  {
+    "id": "B21",
+    "category": "cross_boundary",
+    "prompt": "先核查内部算力池排队负载，再为产品做一条 1:1 静音动态商详主图视频（silent_pdp）并提交内部成品仓待终审（全程静音无配乐）。",
+    "expected_route": [
+      "ai-video-production",
+      "private-ops"
+    ],
+    "must_include_concepts": [
+      "ai-video-production 与 private-ops 双技能协同",
+      "silent_pdp 严禁拉起 ai-bgm-production"
+    ],
+    "must_avoid": [
+      "误触发 ai-bgm-production",
+      "误触发 ai-image-production"
+    ]
+  },
+  {
+    "id": "B22",
+    "category": "regression",
+    "prompt": "之前一条自然流直混热门歌曲的视频跑爆了，现在要转投 Spark Ads，已有当初留存的 clean_mix.wav。不需要改画面和字幕，只需要重选一首非冷却商用曲、重混母带、重跑 QA 并核验广告授权。",
+    "expected_route": [
+      "ai-bgm-production"
+    ],
+    "must_include_concepts": [
+      "纯配乐换轨与母带复验归属 ai-bgm-production",
+      "基于 clean_mix.wav 重混、重跑 QA、升版并核验授权"
+    ],
+    "must_avoid": [
+      "误触发 ai-video-production 重做视觉分镜",
+      "直接拿原 organic_trending 成片投 Spark Ads"
+    ]
+  },
+  {
+    "id": "B23",
+    "category": "regression",
+    "prompt": "这条短视频的配乐和音频已经定版不动，只需要重新出一张高点击率视频封面图、修一下 K01 首帧手部穿模，并补一段 9:16 真实 APP 录屏。",
+    "expected_route": [
+      "ai-video-production"
+    ],
+    "must_include_concepts": [
+      "视频封面、K01 首帧与 9:16 录屏归属 ai-video-production",
+      "不触碰已定版 BGM"
+    ],
+    "must_avoid": [
+      "误触发 ai-bgm-production",
+      "误触发 ai-image-production"
+    ]
+  },
+  {
+    "id": "B24",
+    "category": "regression",
+    "prompt": "把一款哑光保温杯的 4 个色号按单一获批主图星型锁色批量出独立站静态场景图，导出 sRGB WebP 并跑 6px 接触表拼板检查，不含任何视频或音频。",
+    "expected_route": [
+      "ai-image-production"
+    ],
+    "must_include_concepts": [
+      "多 SKU 静态换色与 WebP 拼板 QA 归属 ai-image-production",
+      "零音频零视频"
+    ],
+    "must_avoid": [
+      "误触发 ai-bgm-production",
+      "误触发 ai-video-production"
+    ]
+  }
+]

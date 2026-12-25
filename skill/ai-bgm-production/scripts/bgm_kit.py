@@ -32,7 +32,6 @@ import wave
 from pathlib import Path
 from typing import Any, Iterator
 
-# Locked analysis & policy constants
 ANALYSIS_SAMPLE_RATE = 44100
 FRESHNESS_WINDOW_HOURS = 168.0
 DEFAULT_CROSS_ACCOUNT_COOLDOWN_HOURS = 336.0
@@ -61,7 +60,6 @@ TRACK_ROLES = ("bgm_instrumental", "bgm_with_vocals", "ambient_bed", "sfx_bed", 
 TRACK_STATUSES = ("active", "quarantined", "review_required", "excluded_holiday", "expired")
 RESERVATION_STATUSES = ("reserved", "committed", "published", "released")
 
-# Windows kernel32 constants for fail-closed PID liveness checks
 _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 _STILL_ACTIVE = 259
 _ERROR_ACCESS_DENIED = 5
@@ -82,11 +80,6 @@ class BgmKitError(RuntimeError):
         if self.details:
             out["details"] = self.details
         return out
-
-
-# ---------------------------------------------------------------------------
-# Strict JSON & Time Helpers
-# ---------------------------------------------------------------------------
 
 
 def _reject_json_constant(token: str) -> None:
@@ -174,15 +167,10 @@ def compute_sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
-# ---------------------------------------------------------------------------
-# Fail-Closed Atomic Exclusive Lock (temp + fsync + os.link)
-# ---------------------------------------------------------------------------
-
-
 def check_pid_alive(pid: int) -> bool:
     """Return True if process is alive OR liveness cannot be proven (fail-closed)."""
     if not isinstance(pid, int) or pid <= 0:
-        return True  # Invalid PID -> fail-closed
+        return True
     if os.name == "nt":
         try:
             kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -190,19 +178,19 @@ def check_pid_alive(pid: int) -> bool:
             if not handle:
                 err = ctypes.get_last_error()
                 if err == _ERROR_INVALID_PARAMETER:
-                    return False  # Provably no such PID
+                    return False
                 if err == _ERROR_ACCESS_DENIED:
-                    return True  # Permission error -> FAIL-CLOSED (alive)
-                return True  # Unknown error -> FAIL-CLOSED
+                    return True
+                return True
             try:
                 exit_code = ctypes.c_ulong(0)
                 if not kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
-                    return True  # Cannot read exit code -> fail-closed
+                    return True
                 return int(exit_code.value) == _STILL_ACTIVE
             finally:
                 kernel32.CloseHandle(handle)
         except Exception:
-            return True  # Fail-closed on unexpected error
+            return True
     else:
         try:
             os.kill(pid, 0)
@@ -210,7 +198,7 @@ def check_pid_alive(pid: int) -> bool:
         except ProcessLookupError:
             return False
         except PermissionError:
-            return True  # Fail-closed on permission error
+            return True
         except OSError:
             return True
 
@@ -246,7 +234,7 @@ def _try_reclaim_stale_reaper(reaper_path: Path, *, pid_checker: Any, reaper_sta
     if r_host != socket.gethostname() or not isinstance(r_pid, int) or isinstance(r_pid, bool) or not r_tok:
         return False
     if pid_checker(r_pid):
-        return False  # Reaper PID is alive or permission-denied (fail-closed)
+        return False
     try:
         st_before = reaper_path.stat()
     except OSError:
@@ -301,9 +289,8 @@ def _try_break_dead_lock(
         return False
     if not isinstance(lock_pid, int) or isinstance(lock_pid, bool):
         return False
-    # Check PID liveness FIRST so a slow or mocked PID check cannot race right before removal.
     if pid_checker(lock_pid):
-        return False  # Alive or permission-denied (fail-closed)
+        return False
     created_raw = meta.get("created_at")
     if stale_grace_sec > 0 and isinstance(created_raw, str):
         try:
@@ -313,7 +300,6 @@ def _try_break_dead_lock(
         except BgmKitError:
             return False
 
-    # Serialize stale-lock recovery with a short-lived reaper lock (reclaiming dead reapers).
     reaper_path = lock_path.with_name(f"{lock_path.name}.reaper")
     reaper_token = uuid.uuid4().hex
     reaper_payload = json.dumps(
@@ -367,7 +353,6 @@ def _try_break_dead_lock(
         ):
             return False
 
-        # Move aside to unique tombstone and verify identity again before deleting.
         tombstone = lock_path.with_name(f"{lock_path.name}.stale.{uuid.uuid4().hex}")
         try:
             os.rename(lock_path, tombstone)
@@ -379,7 +364,6 @@ def _try_break_dead_lock(
         except OSError:
             return False
         if tb_st.st_ino != st_before.st_ino or not tb_meta or tb_meta.get("token") != lock_token:
-            # Identity changed concurrently: restore atomically WITHOUT overwriting any newer lock.
             with contextlib.suppress(FileExistsError, OSError):
                 os.link(tombstone, lock_path)
                 tombstone.unlink()
@@ -480,11 +464,6 @@ def release_lock_if_token_matches(
         return False
 
 
-# ---------------------------------------------------------------------------
-# Environment Probe
-# ---------------------------------------------------------------------------
-
-
 def probe_env() -> dict[str, Any]:
     return {
         "ok": True,
@@ -514,11 +493,6 @@ def probe_env() -> dict[str, Any]:
         },
         "supported_decoders": ["wav_stdlib", "pyav_optional", "ffmpeg_pipe_optional"],
     }
-
-
-# ---------------------------------------------------------------------------
-# Catalog Auditing & Validation
-# ---------------------------------------------------------------------------
 
 
 def validate_offset_and_duration(
@@ -744,11 +718,6 @@ def audit_catalog(
     }
 
 
-# ---------------------------------------------------------------------------
-# Ledger Schema, Anti-Repeat Filtering & Seedable Allocation
-# ---------------------------------------------------------------------------
-
-
 def _ensure_ledger_shape(ledger: dict[str, Any] | None) -> dict[str, Any]:
     if ledger is None:
         return {
@@ -793,7 +762,6 @@ def _usage_allows_track(usage_context: str, track: dict[str, Any]) -> tuple[bool
         if lic != "commercial_cleared":
             return False, f"BLOCKED_BY_LICENSE:{lic}_NOT_ALLOWED_FOR_COMMERCIAL_ORGANIC"
         return True, None
-    # organic_direct_mix: permits explicit commercial_cleared AND organic_trending (with risk metadata)
     return True, None
 
 
@@ -825,7 +793,6 @@ def _build_exclusion_sets(
             continue
         raw_acct = row.get("account_id")
         row_acct = canonicalize_account_id(str(raw_acct)) if raw_acct else ""
-        # Legacy compatibility: map track_id, bgm_id, filename, and filename stem.
         id_tokens: list[str] = []
         for field in ("track_id", "bgm_id", "filename"):
             val = str(row.get(field) or "").strip()
@@ -837,7 +804,6 @@ def _build_exclusion_sets(
         sha = str(row.get("sha256", "")).strip().lower()
         fam = str(row.get("reuse_family_id") or "").strip()
 
-        # Same account: permanent no-repeat (no blind 72h expiry of committed/published/reserved)
         if row_acct == canon_acct:
             acct_ids.update(id_tokens)
             if sha:
@@ -846,7 +812,6 @@ def _build_exclusion_sets(
                 acct_fams.add(fam)
             continue
 
-        # Cross-account cooldown (fail-closed on missing/invalid timestamps for active rows)
         ts_raw = row.get("updated_at") or row.get("created_at") or row.get("used_at") or row.get("reserved_at")
         if not ts_raw:
             in_cooldown = True
@@ -979,7 +944,6 @@ def _select_candidate_locked(
                     "REQUEST_ID_CONFLICT",
                     f"request_id {request_id!r} conflicts with existing ({ex_acct}, {ex_usage}) vs ({account_id}, {usage_context}).",
                 )
-            # Re-verify current catalog eligibility & clean_mix_path before replaying or committing.
             ex_tid = str(existing.get("track_id") or "").strip()
             ex_sha = str(existing.get("sha256") or "").strip().lower()
             matched_tr = next(
@@ -1040,7 +1004,6 @@ def _select_candidate_locked(
             f"cross_account_cooldown_hours must be >= {DEFAULT_CROSS_ACCOUNT_COOLDOWN_HOURS}h (got {cooldown_hours}h).",
         )
 
-    # Hard-cap Tier 1 freshness window at <= 168h (catalog cannot inflate it).
     raw_freshness = float(catalog.get("freshness_window_hours") or FRESHNESS_WINDOW_HOURS)
     freshness_hours = min(raw_freshness, FRESHNESS_WINDOW_HOURS)
     include_holiday = bool(req.get("include_holiday", False))
@@ -1367,11 +1330,6 @@ def allocate_batch(
     }
 
 
-# ---------------------------------------------------------------------------
-# Audio Decoding (Stdlib WAV -> optional PyAV -> optional FFmpeg pipe)
-# ---------------------------------------------------------------------------
-
-
 def _resample_channel(samples: list[float], src_sr: int, dst_sr: int) -> list[float]:
     if src_sr == dst_sr or not samples:
         return samples
@@ -1396,7 +1354,6 @@ def _read_wav_stdlib(path: Path) -> tuple[list[list[float]], int, str]:
     if len(raw_bytes) < 12 or raw_bytes[:4] != b"RIFF" or raw_bytes[8:12] != b"WAVE":
         raise BgmKitError("UNSUPPORTED_AUDIO", f"Not a valid RIFF/WAVE file: {path.name}")
 
-    # Parse RIFF chunks to support IEEE float (audio_format == 3) as well as PCM (1)
     pos = 12
     audio_format = None
     channels = 0
@@ -1417,7 +1374,6 @@ def _read_wav_stdlib(path: Path) -> tuple[list[list[float]], int, str]:
         pos = chunk_end + (chunk_size & 1)
 
     if audio_format is None or channels <= 0 or sample_rate <= 0:
-        # Fallback to wave module for edge-case headers
         with wave.open(str(path), "rb") as wf:
             channels = wf.getnchannels()
             sample_rate = wf.getframerate()
@@ -1513,7 +1469,6 @@ def _read_audio_ffmpeg(path: Path, target_sr: int) -> tuple[list[list[float]], i
     proc = subprocess.run(cmd, capture_output=True, check=False)
     if proc.returncode != 0 or not proc.stdout:
         raise BgmKitError("DECODE_FAILED", f"ffmpeg failed on {path.name}: {proc.stderr.decode('utf-8', 'ignore')[:200]}")
-    # Probe channel count
     ch = 2
     ffprobe_bin = shutil.which("ffprobe")
     if ffprobe_bin:
@@ -1550,11 +1505,6 @@ def decode_audio(path: Path, *, analysis_sr: int = ANALYSIS_SAMPLE_RATE) -> tupl
     return channels, analysis_sr, decoder
 
 
-# ---------------------------------------------------------------------------
-# DSP Metrics (Pure-Python FFT with optional NumPy acceleration)
-# ---------------------------------------------------------------------------
-
-
 def _db(val: float, floor: float = 1e-12) -> float:
     return 20.0 * math.log10(max(val, floor))
 
@@ -1569,7 +1519,6 @@ def _fft_radix2(buf: list[complex]) -> list[complex]:
     n = len(buf)
     if n <= 1:
         return buf
-    # Iterative Cooley-Tukey for speed & zero recursion limit issues
     a = list(buf)
     j = 0
     for i in range(1, n):
@@ -1669,7 +1618,6 @@ def _compute_true_peak_4x(channels: list[list[float]]) -> float:
             sample_max = float(np.max(np.abs(arr)))
             if sample_max > max_tp:
                 max_tp = sample_max
-            # Process in overlapping chunks so large files stay memory-bounded
             chunk_len = 8192
             pad = 64
             n = len(arr)
@@ -1687,7 +1635,6 @@ def _compute_true_peak_4x(channels: list[list[float]]) -> float:
                 up_spec = np.zeros(up_n // 2 + 1, dtype=np.complex128)
                 up_spec[: spec.size] = spec
                 up = np.fft.irfft(up_spec, n=up_n) * 4.0
-                # Ignore outer pad edges
                 keep_lo = (start - lo) * 4
                 keep_hi = keep_lo + min(chunk_len, n - start) * 4
                 local_tp = float(np.max(np.abs(up[keep_lo:keep_hi])))
@@ -1695,7 +1642,6 @@ def _compute_true_peak_4x(channels: list[list[float]]) -> float:
                     max_tp = local_tp
         return max_tp
 
-    # Pure-Python 12-tap Hann-windowed sinc 4x interpolator at phases 0.25, 0.50, 0.75
     half_taps = 6
     kernels: list[list[float]] = []
     for phase in (0.25, 0.50, 0.75):
@@ -1743,7 +1689,6 @@ def _estimate_lufs_and_peak(channels: list[list[float]], sr: int) -> tuple[float
     peak_dbfs = _db(peak)
     true_peak_dbtp = _db(_compute_true_peak_4x(channels))
 
-    # K-weighting biquad coefficients derived for target SR (exact at 48k, bilinear-adapted approximation)
     if sr == 48000:
         b1 = (1.53512485958697, -2.69169618940638, 1.19839281085285)
         a1 = (1.0, -1.69065929318241, 0.73248077421585)
@@ -1811,7 +1756,7 @@ def detect_short_beeps(mono: list[float], sr: int) -> list[dict[str, Any]]:
     if len(mono) < frame_len:
         return []
 
-    frame_stats: list[tuple[float, float, float, float]] = []  # (t_sec, rms_db, conc, peak_hz)
+    frame_stats: list[tuple[float, float, float, float]] = []
     for start in range(0, len(mono) - frame_len + 1, hop):
         seg = mono[start : start + frame_len]
         r_db = _db(_rms(seg))
@@ -1836,14 +1781,12 @@ def detect_short_beeps(mono: list[float], sr: int) -> list[dict[str, Any]]:
         j = i
         while j < n and is_spike[j]:
             j += 1
-        # Check duration of contiguous tonal burst (including trailing window overlap)
         dur_ms = (j - i) * hop_ms + (frame_len / sr) * 1000.0 * 0.5
         if SHORT_BEEP_MIN_MS <= dur_ms <= SHORT_BEEP_MAX_MS and (j - i) < n * 0.5:
             seg_stats = frame_stats[i:j]
             avg_hz = sum(s[3] for s in seg_stats) / len(seg_stats)
             max_conc = max(s[2] for s in seg_stats)
             max_db = max(s[1] for s in seg_stats)
-            # Gather surrounding context excluding the burst itself
             left_ctx = frame_stats[max(0, i - ctx_frames) : i]
             right_ctx = frame_stats[j : min(n, j + ctx_frames)]
             ctx = left_ctx + right_ctx
@@ -1852,7 +1795,7 @@ def detect_short_beeps(mono: list[float], sr: int) -> list[dict[str, Any]]:
             else:
                 ctx_active = [s for s in ctx if s[1] >= -45.0]
                 if not ctx_active:
-                    is_event = True  # Isolated beep in silence
+                    is_event = True
                 else:
                     bg_db = _percentile([s[1] for s in ctx_active], 50.0)
                     bg_conc = _percentile([s[2] for s in ctx_active], 50.0)
@@ -1893,7 +1836,6 @@ def analyze_audio_mix(
         )
 
     orig_channels, orig_sr, decoder = _decode_audio_raw(path, fallback_sr=ANALYSIS_SAMPLE_RATE)
-    # Compute sample peak and 4x oversampled true peak at ORIGINAL sample rate BEFORE resampling!
     orig_peak = 0.0
     for ch in orig_channels:
         for s in ch:
@@ -1970,7 +1912,6 @@ def analyze_audio_mix(
             stereo_mono_copy = True
             warnings.append(f"STEREO_MONO_COPY_WARN: lr_correlation={lr_corr:.4f} > {STEREO_MONO_COPY_WARN}")
 
-        # Never use (L+R)/2 on phase-inverted tracks for spectral analysis!
         if lr_corr < -0.2:
             mono_for_tone = left if rms_per_ch[0] >= rms_per_ch[1] else right
             flags.append("PHASE_INVERTED_SPECTRAL_USES_LOUDER_CHANNEL")
@@ -1979,7 +1920,6 @@ def analyze_audio_mix(
     else:
         mono_for_tone = channels[0]
 
-    # Pure-tone ratio on 500ms frames at locked analysis_sr
     pt_frame_len = max(512, int(round(0.500 * sr)))
     pt_hop = max(256, int(round(0.250 * sr)))
     pt_n_fft = _next_pow2(pt_frame_len)
@@ -2002,7 +1942,6 @@ def analyze_audio_mix(
         flags.append("review_required")
         warnings.append(f"PURE_TONE_REVIEW_REQUIRED: p90={pure_tone_ratio:.3f} >= {PURE_TONE_REVIEW_THRESHOLD}")
 
-    # Short-event beep detector (catches 45ms synthetic beeps)
     short_beeps = detect_short_beeps(mono_for_tone, sr)
     if short_beeps:
         flags.append("review_required")
@@ -2084,7 +2023,6 @@ def detect_hook_candidate(
     n_samples = len(channels[0]) if channels else 0
     duration_sec = n_samples / sr if sr > 0 else 0.0
 
-    # Use louder channel if phase-inverted so RMS curve doesn't cancel
     if len(channels) >= 2:
         r0 = _rms(channels[0])
         r1 = _rms(channels[1])
@@ -2223,11 +2161,6 @@ def scaffold_files(out_dir: Path, kind: str = "all") -> dict[str, Any]:
             )
             written.append(str(p))
     return {"ok": True, "written": written, "out_dir": str(out_dir)}
-
-
-# ---------------------------------------------------------------------------
-# CLI Entry Point
-# ---------------------------------------------------------------------------
 
 
 def _emit(data: dict[str, Any], exit_code: int = 0) -> int:

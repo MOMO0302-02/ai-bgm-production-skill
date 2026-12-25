@@ -4,6 +4,17 @@ All notable changes to `ai-bgm-production-skill` are documented in this file.
 
 > **Public Beta (`v0.x-beta`)**: Pre-1.0 releases use the `v0.x-beta` series (`1.0.0` is reserved for GA).
 
+## [0.1.1-beta] - 2026-12-24
+### English
+- **Empirical Blind-Benchmarked Slimming (`-51.9%` core Markdown)**: Trimmed Class 1/2 code-restating prose across `SKILL.md` and `references/` (`40,724 B -> 19,574 B`, `SKILL.md` `45L / 2,501C`) verified via 18-trial cross-model blind benchmark with zero quality regression and `-27.3%` input token savings.
+- **Comment Pruning**: Removed `62` non-exempt inline comments from `scripts/bgm_kit.py` (`62 -> 0`, `-67` lines, AST-identical), migrating design decisions to [docs/ADR_SCRIPTS.md](docs/ADR_SCRIPTS.md) and workaround TODOs to [docs/COMMENT_CLEANUP_TODOS.md](docs/COMMENT_CLEANUP_TODOS.md).
+- **Verification**: `tools/validate_skill.py --check-overlap` `0 errors`, `tools/test_bgm_skill.py --strict` **23/23 passed (double-build deterministic)**.
+
+### 简体中文
+- **盲测实证瘦身（核心 Markdown `-51.9%`）**：移除 `SKILL.md` 与 `references/` 中复述代码的赘述（`40,724 B → 19,574 B`，`SKILL.md` `45L / 2,501C`），经 18 次隔离盲测与跨模型盲评验证零质量退化且输入 token 省 `27.3%`。
+- **脚本注释清理**：清理 `scripts/bgm_kit.py` 中 `62` 条非豁免注释（`62 → 0`，`-67` 行，AST 完全一致），关键决策与待办分别迁至 [docs/ADR_SCRIPTS.md](docs/ADR_SCRIPTS.md) 与 [docs/COMMENT_CLEANUP_TODOS.md](docs/COMMENT_CLEANUP_TODOS.md)。
+- **验证结果**：`tools/validate_skill.py --check-overlap` **`0 errors`**，`tools/test_bgm_skill.py --strict` **`23/23` 全过（双构建确定性一致）**。
+
 ## [0.1.0-beta] - 2026-12-22
 ### English
 - **Initial Standalone Release (`ai-bgm-production`)**:

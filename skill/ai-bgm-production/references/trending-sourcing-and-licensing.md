@@ -1,57 +1,37 @@
 # 三级曲源路由、保鲜窗与版权分级规范
 
-> 本参考卡定义供应商无关的三级配乐来源、热度与权利分离口径、自然流本地直混风控矩阵，以及自然流转付费广告的合规换轨流程。
+## 一、三级曲库路由与降级链
 
-## 一、三级曲库路由与实证分级原则
+| 层级 | 来源与默认授权 | 保鲜与入库门禁 | 定位 |
+| :--- | :--- | :--- | :--- |
+| **Tier 1** | 社媒实时热榜/同赛道爆款；热度与权利分离，仅上游明示商用才归 `commercial_cleared`，其余归 `organic_trending` 或 `license_unknown` | 单一保鲜窗 **`168h`（7 天）**按带时区 `collected_at` 计算；**缓存读取永不刷新保鲜时间** | 自然流首选热度抓手；商用热曲亦可服务投流 |
+| **Tier 2** | 自有/买断商用 AI 纯器乐或版权母库；`commercial_cleared`（须留商用凭据） | 默认排除节日曲；负相关且单声道损耗 `>3.0–4.0 dB` 的二次母带衍生轨默认隔离 `quarantined`；`reuse_family_id` 仅作同源提示 | 付费投流 / Spark Ads 主力及 Tier 1 降级池 |
+| **Tier 3** | 经声学复检的免版税/公域备用库；**按单曲精确标注 `license_name`（严禁把 Stock Music Free License 统称为 `CC0-1.0`！）** | 排除节日曲与负相关高损轨；复算纯音 `>=0.55` 标 `review_required`（即便上游标已检） | 矩阵分散补位与零成本商用兜底 |
+| **按需补录** | 付费 AI 生曲或第三方商用单曲（须含商业同步与广告权） | 付费前报预算封顶获批；入库前过解码与声学体检 | 仅当 Tier 1–3 无合格非冷却曲时启用 |
 
-| 层级 | 来源定义 | 默认授权口径 | 新鲜度与入库门禁 | 典型定位 |
-| :--- | :--- | :--- | :--- | :--- |
-| **Tier 1** | 社媒平台实时热门榜 / 同赛道爆款参考池 | 热度与权利独立判定：`commercial_cleared` 仅限上游明确返回商用许可；其余归 `organic_trending` 或 `license_unknown` | 单一明确保鲜窗 **`168h`（7 天）**，严格按带时区 `collected_at` 计算；**缓存读取永不刷新保鲜时间** | 自然流首选热度抓手；若命中平台商用热曲，可同时服务付费投放 |
-| **Tier 2** | 自有或买断的商用 AI 纯器乐 / 版权母库 | `commercial_cleared`（须留存商用许可凭据或权属证明） | 默认排除节日目录；若存在二次母带衍生目录且左右声道呈负相关、单声道合并损耗 `>3.0–4.0 dB`，默认隔离（`quarantined`）；用 `reuse_family_id` 作为参考家族提示，不假设同配方不同版本为完全相同音频 | 付费投流 / Spark Ads 主力，以及 Tier 1 冷却、过鲜或风格不匹配时的首要降级池 |
-| **Tier 3** | 经声学复检的免版税 / 公域备用曲库 | 按单曲真实许可精确标注 `license_name`（如 `CC0-1.0` 与通用免费商用曲库许可**严禁混标**） | 默认排除节日曲；左右负相关高单声道损耗曲默认隔离；即便上游标 `qa_verified=true`，若复算纯音占比达阈值（如 `>=0.55`）仍标 `review_required` | 高密度矩阵分散补位、特定垂类长尾兜底与零成本商用备选 |
-| **按需补录** | 付费 AI 音乐生成或第三方商用单曲采购 | `commercial_cleared`（须在条款允许商业同步与广告投放前提下） | 付费调用前必报预算封顶获用户批准；入库前须过原曲解码与声学体检 | 仅当 Tier 1–3 在目标市场/情绪下均无合格非冷却曲目时启用 |
+- **自动降级**：按 `usage_context` 与市场情绪优先选合格层级，Tier 1 空/过期/冷却/非商用时记录降级原因并顺延 Tier 2 → Tier 3。
+- **许可名保真**：若渠道要求严格公域免署名，须按 `license_name == "CC0-1.0"` 精确筛选，绝不与一般免费商用许可混标。
 
-**自动降级链**：选曲器按任务声明的 `usage_context` 与市场情绪优先过滤合格层级；若 Tier 1 为空、超 `168h` 过期、全员冷却或当前为付费投放且无商用热歌，自动记录降级原因并顺延至 Tier 2 → Tier 3，不阻断交付流。
+## 二、版权分级与投放模式硬闸
 
-## 二、版权分类枚举（`license_class`）
+- **`commercial_cleared`**（`spark_ads_eligible: true`）：核实具备商业音画同步与广告授权，允许 `organic_direct_mix`、`spark_ads`、`paid_ads`。
+- **`organic_trending`**（`spark_ads_eligible: false`）：**仅允许 `organic_direct_mix`**，必落盘 `license_class`、`mute_risk_level`、`spark_ads_eligible: false`、`clean_mix_path` 及可选非锁定 `standby_commercial_track_id`（不占台账名额）；**`spark_ads`/`paid_ads` 硬阻断（`PAID_ADS_LICENSE_BLOCKED`）**。
+- **`license_unknown`**（`spark_ads_eligible: false`）：条款缺失、冲突或地区不明，强制 `review_required`，**严禁自动进入自然流选中或任何付费投放**。
+- **静音风险判断（`mute_risk_level`）**：`low`（无冲突商用曲）、`medium`（自然流纯器乐/轻人声热段）、`high`（高辨识度大厂主唱原曲或高维权曲，自然流亦建议优先避开）。
 
-| `license_class` | 含义与判定前提 | `spark_ads_eligible` | 允许场景 |
-| :--- | :--- | :---: | :--- |
-| `commercial_cleared` | 已核验具备商业音画同步与付费广告授权（含平台官方商用曲库、自有商用买断/合规商用 AI 曲、经核验的 `CC0-1.0` 或允许商用投放的免版税许可） | `true` | `organic_direct_mix`、`spark_ads`、`paid_ads` |
-| `organic_trending` | 平台自然流热门音频，未取得商业广告同步授权 | `false` | **仅限 `organic_direct_mix`**（须携带完整风控元数据） |
-| `license_unknown` | 许可字段缺失、条款冲突、来源不明或地区限制未明 | `false` | **禁止进入 `commercial_cleared` / `paid_ads` / `spark_ads`**，强制标为 `review_required` 等待人工核验 |
+## 三、自然流转付费广告 / 静音替换 5 步重制
 
-> **许可名保真铁律**：严禁将“免版税免费商用许可”（如各类 Stock Music Free License）笼统标注为 `CC0-1.0`。若下游渠道要求严格公域免署名（`CC0-1.0`），必须按 `license_name == "CC0-1.0"` 精确筛选。
+**严禁承诺“10 秒原地秒换”**，也禁对已混入旧乐的 `.mp4` 二次叠音或盲去人声。必须执行 5 步：
+1. 在 `spark_ads`/`paid_ads` 下正式预约 `commercial_cleared` 曲目（可优先核验 `standby_commercial_track_id` 是否仍活跃且未冷却）。
+2. 基于当时留存的无 BGM 分轨 **`clean_mix_path`** 重新定位切点、闪避并两遍 EBU R128 混音。
+3. 重跑 `mix-check` 并对新封装 AAC `.mp4` 复测响度、真峰值与单声道兼容。
+4. 非破坏性升版输出新版本文件并更新台账状态。
+5. 核验广告投放后台商用音频与广告授权通过后再开启消耗。
 
-## 三、自然流本地直混 vs 付费投流政策矩阵
+## 四、上游曲源适配器安全抓取 5 准则
 
-| 投放模式（`usage_context`） | `organic_trending` | `license_unknown` | `commercial_cleared` | 强制留痕要求 |
-| :--- | :--- | :--- | :--- | :--- |
-| **`organic_direct_mix`** | **允许**（受风控元数据约束） | 阻断自动选中，需人工复核 | **允许** | 必写 `license_class`、`mute_risk_level`、`spark_ads_eligible: false`、`clean_mix_path`；可选记录 `standby_commercial_track_id`（**仅作参考提示，不预先锁定/占用台账名额**） |
-| **`spark_ads`** | **硬阻断**（`PAID_ADS_LICENSE_BLOCKED`） | **硬阻断** | **允许** | 须具备可核验商用授权及已提交/发布的台账预约记录 |
-| **`paid_ads`** | **硬阻断**（`PAID_ADS_LICENSE_BLOCKED`） | **硬阻断** | **允许** | 同上，并遵守广告平台素材授权核验流程 |
-
-**静音风险分级（`mute_risk_level`）**：
-- `low`：`commercial_cleared` 且无地区/期限冲突。
-- `medium`：`organic_trending` 中的纯器乐片段、轻人声氛围热段或平台趋势原声。
-- `high`：`organic_trending` 中具高辨识度主唱旋律的大厂唱片原曲或已知高维权曲目（自然流亦建议优先改选纯器乐或低风险替补）。
-
-## 四、自然流转付费广告 / 静音申诉的合规换轨流程
-
-当一条采用 `organic_direct_mix` 的视频起量准备转投 `spark_ads` / `paid_ads`，或遭遇平台静音下架时，**严禁承诺“10 秒原地秒换”**，也不得直接对已混入旧配乐的 `.mp4` 做二次叠音或盲目去人声提取。必须执行完整 5 步重制：
-
-1. **正式预约商用曲**：调用选曲器在 `usage_context=spark_ads`（或 `paid_ads`）下按当前台账冷却状态正式预约一首 `commercial_cleared` 曲目（可优先核验原 `standby_commercial_track_id` 是否仍未冷却且状态为 `active`，不可用则重新离散分配）。
-2. **基于无乐母带重混**：读取当时保留的 `clean_mix_path`（仅含口播 VO + 原始 SFX + Room Tone 的无 BGM 分轨 WAV），重新执行起点定位、闪避与两遍 EBU R128 母带混音。
-3. **重跑音频 QA 与 MP4 复验**：执行 `mix-check` 并对重新封装后的 AAC MP4 复查响度、真峰值与单声道兼容。
-4. **非破坏性升版输出**：输出新版本号文件，同步更新台账状态（旧预约按实际发布/下线情况留档，新预约 `committed`/`published`）。
-5. **复核平台与广告授权**：确认新贴或新广告素材在投放后台通过商用音频与广告授权校验后再开启付费消耗。
-
-## 五、上游曲源适配器安全抓取准则
-
-公域技能不绑定特定平台爬虫或数据服务商；任何私域适配器在生成标准 `bgm_catalog.json` 时须遵守以下 5 条工程护栏：
-
-1. **凭据与签名零泄露**：API Key 仅通过环境变量读取；严禁在日志、标准输出、异常堆栈或 JSON 目录中记录带签名的临时音频下载 URL、Token 或鉴权头。
-2. **演练与调用上限**：强制支持 `--dry-run` 与 `--max-calls` 上限，避免意外批量烧额度。
-3. **缓存跳过不伪造保鲜**：可设置短周期跳过重复拉取（例如 72h 内跳过同榜单重复抓包），但不得篡改既有曲目的 `collected_at`；超过 `168h` 的 Tier 1 曲目须自动标为 `expired` 移出默认池。
-4. **魔数校验 + 完整解码**：下载落盘前核验文件头魔数（MP3/ID3/WAV/M4A 等，拦截 HTML 错误页伪装音频）并完成全流解码验证，损坏文件绝不入库。
-5. **离线快照导入**：支持从脱敏离线 JSON 快照构建目录，便于零费用单测、审计与灾备演练。
+1. 凭据仅走环境变量，日志/输出/目录严禁出现签名下载 URL、Token 或鉴权头。
+2. 强制支持 `--dry-run` 与 `--max-calls` 上限防误烧额度。
+3. 缓存跳过（如 72h）不得篡改 `collected_at`，超 `168h` 的 Tier 1 自动标 `expired`。
+4. 下载前校验文件头魔数并完整解码（拦截网页错误页伪装音频）。
+5. 支持脱敏离线快照导入以便零费用单测与审计。

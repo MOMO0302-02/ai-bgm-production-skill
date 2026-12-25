@@ -4,17 +4,17 @@ Provider-agnostic e-commerce short-form **BGM sourcing, anti-repeat scheduling &
 
 **English** | [简体中文](README_CN.md)
 
-![Version](https://img.shields.io/badge/version-v0.1.0--beta-orange)
+![Version](https://img.shields.io/badge/version-v0.1.1--beta-orange)
 ![Stage](https://img.shields.io/badge/stage-Beta-yellow)
 ![Evals](https://img.shields.io/badge/evals-7%20scenarios%20%7C%2024%20triggers-brightgreen)
-![SKILL.md](https://img.shields.io/badge/SKILL.md-49%20lines-informational)
+![SKILL.md](https://img.shields.io/badge/SKILL.md-45%20lines-informational)
 ![Dependencies](https://img.shields.io/badge/deps-Python%20stdlib%20core-blue)
 
 ---
 
 A standalone, provider-agnostic skill repository dedicated to **short-form e-commerce background music curation, licensing guardrails, multi-account anti-repeat allocation, hook alignment, vocal-aware ducking, and 3-stage audio QA**. The distributable skill lives in [skill/ai-bgm-production/](skill/ai-bgm-production/) for use with Magpie, Antigravity, Claude Code, Codex, Cursor, and OpenCode.
 
-> **Beta Status (`v0.1.0-beta`)**: Pre-GA public Beta. Release history is recorded in [CHANGELOG.md](CHANGELOG.md).
+> **Beta Status (`v0.1.1-beta`)**: Pre-GA public Beta. Release history is recorded in [CHANGELOG.md](CHANGELOG.md).
 
 ## Four-Way Skill Boundary
 
@@ -27,7 +27,9 @@ A standalone, provider-agnostic skill repository dedicated to **short-form e-com
 
 Shared cross-skill policies (market holiday cutoffs, legal disclosures, video packaging and post-cut V2A ordering) are referenced cleanly by skill name and section pointer — never duplicated.
 
-## Core Capabilities (`v0.1.0-beta`)
+## Core Capabilities (`v0.1.1-beta`)
+
+- **Blind-Slimmed Docs (`-51.9%`) & Clean Script Comments (`v0.1.1-beta`)**: Trimmed core Markdown (`40,724 B -> 19,574 B`, `SKILL.md` `45L / 2,501C`) verified via 18-trial cross-model blind benchmark with zero regression and `-27.3%` token savings; removed `62` non-exempt inline comments from `scripts/bgm_kit.py` (`docs/ADR_SCRIPTS.md`, `docs/COMMENT_CLEANUP_TODOS.md`, **23/23** strict tests passing).
 
 - **3-Tier Sourcing & Rights Gating** ([trending-sourcing-and-licensing.md](skill/ai-bgm-production/references/trending-sourcing-and-licensing.md)): Separates popularity from commercial rights across Tier 1 live trending (single `168h` freshness window from tz-aware `collected_at`; cache reads never refresh freshness), Tier 2 owned commercial instrumentals, and Tier 3 audited royalty-free / `CC0-1.0` backup pools (preserving exact per-track `license_name`). Allows `organic_direct_mix` for `organic_trending` with mandatory risk metadata, `clean_mix_path`, and unreserved advisory `standby_commercial_track_id`, while hard-blocking `organic_trending` and `license_unknown` from `spark_ads` / `paid_ads`.
 - **Multi-Market Curation & Seasonal Quarantine** ([genre-mood-and-localization.md](skill/ai-bgm-production/references/genre-mood-and-localization.md)): Regional tempo/genre guidance across North America, UK/ANZ, Western Europe, LATAM/Brazil, Southeast Asia, East Asia, and MENA; explicit track `role` taxonomy (`bgm_instrumental`, `bgm_with_vocals`, `ambient_bed`, `sfx_bed`, `hero_hook` — never inferred from filename digits); default holiday exclusion (`is_holiday=true`); and provider-agnostic AI instrumental briefs with upfront paid approval.
@@ -40,7 +42,7 @@ Shared cross-skill policies (market holiday cutoffs, legal disclosures, video pa
 ```text
 ai-bgm-production-skill/
 ├── skill/ai-bgm-production/             # Sole distributable package (9 files)
-│   ├── SKILL.md                         # 49-line lean router & hard guardrails
+│   ├── SKILL.md                         # 45-line lean router & hard guardrails
 │   ├── references/                      # 5 on-demand domain playbooks
 │   ├── scripts/bgm_kit.py               # env | audit-catalog | pick | allocate-batch | detect-hook | mix-check | scaffold
 │   └── assets/templates/                # bgm_catalog.template.json & bgm_allocation.template.json
@@ -58,5 +60,5 @@ ai-bgm-production-skill/
 ```powershell
 python -B -X utf8 tools/validate_skill.py
 python -B -X utf8 tools/test_bgm_skill.py --strict
-python -B -X utf8 tools/build_release.py --version 0.1.0-beta
+python -B -X utf8 tools/build_release.py --version 0.1.1-beta
 ```
